@@ -78,7 +78,9 @@ const cfg=()=>({goalT:null,goalKm:null,plan:{},...data.settings.main});
 const setCfg=o=>put('settings','main',{...cfg(),...o});
 const list=n=>Object.entries(data[n]).map(([id,b])=>({id,...b}));
 const types=()=>list('types').sort((a,b)=>(a.order??99)-(b.order??99)||a.name.localeCompare(b.name));
-const done=()=>list('workouts').filter(w=>w.status==='done').sort((a,b)=>b.date.localeCompare(a.date)||(b.end||0)-(a.end||0));
+const known=ex=>ex.filter(x=>data.exercises[x.e]);
+/* afgeronde trainingen, zonder oefeningen die verwijderd zijn */
+const done=()=>list('workouts').filter(w=>w.status==='done').map(w=>({...w,ex:known(w.ex)})).filter(w=>w.ex.length).sort((a,b)=>b.date.localeCompare(a.date)||(b.end||0)-(a.end||0));
 const active=()=>list('workouts').find(w=>w.status==='active');
 const runs=()=>list('runs').sort((a,b)=>b.date.localeCompare(a.date)||(b.made||0)-(a.made||0));
 const exName=x=>data.exercises[x.e]?.name||x.name||'Oefening';
@@ -248,16 +250,29 @@ function shut(id){const d=$('#'+id);if(d){if(d.contains($('#toast')))document.bo
 const head=(t,c='')=>`<div class="dh"><h2 tabindex="-1" autofocus>${esc(t)}</h2><button class="ib" data-a="x" aria-label="Sluiten">${ic('x')}</button></div>`+c;
 const edHead=(t,ok='Opslaan')=>`<div class="dh ed"><button class="b" data-a="cancelE">Annuleren</button><h2 tabindex="-1" autofocus>${esc(t)}</h2><button class="b p" data-a="saveE">${ok}</button></div>`;
 let answer=null;
-const ask=(t,p,yes)=>new Promise(r=>{answer=v=>{answer=null;shut('ask');r(v)};open('ask',`<div class="dh"><h2 tabindex="-1" autofocus>${esc(t)}</h2></div><div class="db"><p>${esc(p)}</p></div><div class="df"><button class="b" data-a="no">Terug</button><button class="b p" data-a="yes">${esc(yes)}</button></div>`,'sheet',()=>answer?.(false))});
+const ask=(t,p,yes,alt)=>new Promise(r=>{answer=v=>{answer=null;shut('ask');r(v)};open('ask',`<div class="dh"><h2 tabindex="-1" autofocus>${esc(t)}</h2></div><div class="db"><p>${esc(p)}</p></div>${alt?`<div class="df col"><button class="b p" data-a="yes">${esc(yes)}</button><button class="b" data-a="alt">${esc(alt)}</button><button class="b ln" data-a="no">Terug</button></div>`:`<div class="df"><button class="b" data-a="no">Terug</button><button class="b p" data-a="yes">${esc(yes)}</button></div>`}`,'sheet',()=>answer?.(false))});
 let tt=0,undo=null;
 function toast(t,u){const e=$('#toast');undo=u;($$('dialog[open]').at(-1)||document.body).append(e);e.innerHTML=`<span>${esc(t)}</span>${u?'<button data-a="undo">Ongedaan maken</button>':'<span></span>'}`;e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,u?7000:3500)}
 function remove(c,id,msg){const b=data[c][id];del(c,id);toast(msg,()=>put(c,id,b))}
+/* een oefening gaat ook uit alle trainingen, zodat geschiedenis en dashboard kloppen */
+async function delEx(id){const e=data.exercises[id],n=past(id).length;
+ if(n&&!await ask(`${e.name} verwijderen?`,`Je hebt deze oefening ${n} keer gedaan. Die sets verdwijnen ook uit je geschiedenis en je dashboard.`,'Verwijderen'))return;
+ const old=[['exercises',id,e]],o=E,gone=(E?.b.ex||[]).map((x,i)=>[i,x]).filter(([,x])=>x.e===id);shut('exo');
+ for(const c of['workouts','types'])for(const[k,b]of Object.entries(data[c])){const ex=(b.ex||[]).filter(x=>x.e!==id);if(ex.length===(b.ex||[]).length)continue;
+  old.push([c,k,b]);ex.length||c==='types'||b.status==='active'?put(c,k,{...b,ex}):del(c,k)}
+ del('exercises',id);const back=()=>{touch();if($('#blk'))blocks()};if(gone.length){E.b.ex=E.b.ex.filter(x=>x.e!==id);back()}
+ toast(`${e.name} verwijderd.`,()=>{old.forEach(a=>put(...a));if(gone.length&&E===o){gone.forEach(([i,x])=>E.b.ex.splice(i,0,x));back()}})}
+/* een vaste training: alleen uit de lijst, of met alle keren dat je hem deed */
+async function delType(){const{id}=E,W=done().filter(w=>w.type===id),name=data.types[id].name,
+ v=!W.length||await ask(`${name} verwijderen?`,`Je hebt deze training ${W.length} keer gedaan. Wil je die ook uit je geschiedenis en je dashboard halen?`,'Alles verwijderen','Alleen uit mijn lijst');
+ if(!v)return;const old=[['types',id,data.types[id]],...(v===true?W:[]).map(w=>['workouts',w.id,data.workouts[w.id]])];
+ closeE();old.forEach(([c,k])=>del(c,k));toast(`${name} verwijderd.`,()=>old.forEach(a=>put(...a)))}
 
 /* ---------- bewerken: training, uitvoering en loop ---------- */
 let E=null; // {kind,mode,id,b,isNew,was}
 const live=()=>E?.mode==='live';
 function touch(){if(!E)return;if(live())put('workouts',E.id,E.b);else ls.set('draft',E)}
-function edit(o,restored){E=o;if(!restored)E.was=JSON.stringify(E.b);drawE();if(!live())ls.set('draft',E);else ls.set('live',1)}
+function edit(o,restored){E=o;if(E.b.ex)E.b.ex=known(E.b.ex);if(!restored)E.was=JSON.stringify(E.b);drawE();if(!live())ls.set('draft',E);else ls.set('live',1)}
 function closeE(){if(!E)return;shut('ed');ls.set(live()?'live':'draft',null);E=null;render()}
 async function cancelE(){if(live())return closeE();if(JSON.stringify(E.b)!==E.was&&!await ask('Wijzigingen weggooien?','Wat je net hebt aangepast, wordt niet bewaard.','Weggooien'))return;closeE()}
 const drawE=()=>E.kind==='run'?drawRun():drawWo();
@@ -414,7 +429,7 @@ setInterval(tick,500);
 
 /* ---------- acties ---------- */
 const A={
- x:(e)=>e.closest('dialog')._x(), yes:()=>answer?.(true), no:()=>answer?.(false), undo:()=>{$('#toast').hidden=true;undo?.()},
+ x:(e)=>e.closest('dialog')._x(), yes:()=>answer?.(true), alt:()=>answer?.('alt'), no:()=>answer?.(false), undo:()=>{$('#toast').hidden=true;undo?.()},
  wk:(e,d)=>{ui.day=plus(ui.day||today(),+d.n);if(ui.day===today())ui.day=null;render()}, now:()=>{ui.day=null;render()},
  seg:(e,d)=>{ui.seg=d.k;ui.more=30;render()}, more:()=>{ui.more+=30;render()}, kind:(e,d)=>{ui.kind=d.k;ui.more=30;render()},
  bar:(e,d)=>{ui.bar=+d.i;$$('.bars button').forEach((b,i)=>b.setAttribute('aria-pressed',i===ui.bar));$('#barl').textContent=e.getAttribute('aria-label')},
@@ -424,17 +439,17 @@ const A={
  choose:(e,d)=>choose(d.d), start:(e,d)=>begin(d.id,d.d), resume, plan, settings, unplan:(e,d)=>setPlan(d.i,d.k,false), csv:(e,d)=>csv(d.k),
  newRun:(e,d)=>newRun(d.d), openRun:(e,d)=>openRun(d.id),
  newType:()=>edit({kind:'type',mode:'plan',id:uid(),isNew:true,b:{name:'',color:freeCol(),ex:[]}}),
- editType:(e,d)=>{shut('sh');edit({kind:'type',mode:'plan',id:d.id,b:{...copy(data.types[d.id]),ex:copy((data.types[d.id].ex||[]).filter(x=>data.exercises[x.e]))}})},
+ editType:(e,d)=>{shut('sh');edit({kind:'type',mode:'plan',id:d.id,b:{...copy(data.types[d.id]),ex:copy(data.types[d.id].ex||[])}})},
  openWo:(e,d)=>{shut('sh');edit({kind:'workout',mode:'done',id:d.id,b:copy(data.workouts[d.id])})},
  cancelE, saveE, finish, fin:(e,d)=>fin(!!d.all),
  color:(e,d)=>{E.b.color=d.k;$$('button',e.parentNode).forEach(b=>b.setAttribute('aria-pressed',b===e));touch()},
  feel:(e,d)=>{E.b.feel=E.b.feel===+d.i?null:+d.i;$$('.feel button').forEach((b,i)=>b.setAttribute('aria-pressed',E.b.feel===i+1));touch()},
  dupType:()=>{const b={...copy(E.b),name:E.b.name+' kopie'};delete b.pos;delete b.order;closeE();edit({kind:'type',mode:'plan',id:uid(),isNew:true,b})},
- delType:()=>{const{id,b}=E;closeE();remove('types',id,`${b.name} verwijderd.`)}, delWo:()=>{const{id}=E;closeE();remove('workouts',id,'Training verwijderd.')}, delRun:()=>{const{id}=E;closeE();remove('runs',id,'Loop verwijderd.')},
+ delType, delWo:()=>{const{id}=E;closeE();remove('workouts',id,'Training verwijderd.')}, delRun:()=>{const{id}=E;closeE();remove('runs',id,'Loop verwijderd.')},
  dropWo:async()=>{if(!await ask('Training weggooien?','De sets die je in deze training hebt ingevuld, worden niet bewaard.','Weggooien'))return;const{id}=E;closeE();remove('workouts',id,'Training weggegooid.')},
  pick, pg:(e,d)=>{P.g=d.k;$$('#pick .chip').forEach(b=>b.setAttribute('aria-pressed',b===e));drawPick()},
  sel:(e,d)=>{const i=P.sel.indexOf(d.k);i<0?P.sel.push(d.k):P.sel.splice(i,1);e.setAttribute('aria-pressed',i<0);pickBtn()}, addPicked, mkEx:()=>exForm('',P.q.trim(),P.g),
- exo:(e,d)=>exo(d.id), exForm:(e,d)=>exForm(d.id), saveEx:(e,d)=>saveEx(d.id), delEx:(e,d)=>{const n=data.exercises[d.id].name;shut('exo');if(E&&!live()&&E.b.ex)E.b.ex=E.b.ex.filter(x=>x.e!==d.id||E.mode==='done');remove('exercises',d.id,`${n} verwijderd. Je geschiedenis blijft staan.`);if(E&&$('#blk')){touch();blocks()}},
+ exo:(e,d)=>exo(d.id), exForm:(e,d)=>exForm(d.id), saveEx:(e,d)=>saveEx(d.id), delEx:(e,d)=>delEx(d.id),
  mv:(e,d)=>{const a=E.b.ex,i=+d.i,[x]=a.splice(i,1);a.splice(i+ +d.n,0,x);touch();blocks()},
  rmEx:(e,d)=>{const i=+d.i,[x]=E.b.ex.splice(i,1),o=E;touch();blocks();toast(`${exName(x)} weggehaald.`,()=>{if(E===o){E.b.ex.splice(i,0,x);touch();blocks()}})},
  addSet:(e,d)=>{const s=E.b.ex[d.i].sets,l=s.at(-1);s.push({w:l.w,r:l.r,...(E.mode!=='plan'&&{ok:E.mode==='done'})});touch();blocks();$(`[data-a=addSet][data-i="${d.i}"]`)?.focus({preventScroll:true})},

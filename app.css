@@ -144,7 +144,7 @@ dialog.full[open]{display:flex;flex-direction:column}
 .dh.live{background:var(--floor);color:#fff;border:0;padding-left:8px}
 .dh.live div{flex:1}.dh.live h2{font-size:24px}.dh.live .clk{color:#d8d4dc}
 .db{padding:18px 16px 28px;overflow-y:auto;overscroll-behavior:contain;flex:1;display:grid;gap:18px;align-content:start}
-.df{padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);flex:none;display:flex;gap:10px}.df .b{flex:1}
+.df{padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);flex:none;display:flex;gap:10px}.df .b{flex:1}.df.col{flex-direction:column}
 .fl{display:grid;gap:6px}
 .fl>span,.fl>label,legend{font-weight:600;font-size:15px;padding:0}
 fieldset{border:0;margin:0;padding:0;display:grid;gap:6px}
