@@ -4,7 +4,7 @@
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ls={get(k){try{return JSON.parse(localStorage.getItem('sport.'+k))}catch{return null}},
- set(k,v){try{v==null?localStorage.removeItem('sport.'+k):localStorage.setItem('sport.'+k,JSON.stringify(v))}catch{}}};
+ set(k,v){if(keep&&(k==='draft'||k==='live'))return;try{v==null?localStorage.removeItem('sport.'+k):localStorage.setItem('sport.'+k,JSON.stringify(v))}catch{}}};
 const web=window.sportWeb; // gevuld in de website-app: opslag op dit toestel
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const copy=o=>JSON.parse(JSON.stringify(o));
@@ -51,7 +51,7 @@ const got=new Set, bad=new Set;
 let out=ls.get('outbox')||{}, db=null, assets=null, dl=null, mode='load', late=false, busy=false, wait=0;
 const pend=()=>Object.keys(out).filter(p=>!bad.has(p));
 const saveLocal=()=>mode==='local'&&ls.set('local',data);
-function put(c,id,b){b=b===null?null:copy(b);b===null?delete data[c][id]:data[c][id]=b;
+function put(c,id,b){b=b===null?null:copy(b);b===null?delete data[c][id]:data[c][id]=b;if(keep)return later();
  const p=c+'/'+id;bad.delete(p);out[p]={b};ls.set('outbox',out);saveLocal();clearTimeout(wait);wait=setTimeout(flush,500);later()}
 const del=(c,id)=>put(c,id,null);
 async function flush(){if(busy||!db)return;busy=true;clearTimeout(wait);
@@ -64,7 +64,7 @@ async function flush(){if(busy||!db)return;busy=true;clearTimeout(wait);
 function listen(){const timer=setTimeout(()=>{late=true;ready()},10000);
  for(const n of NAMES)db.collection(n).onSnapshot(s=>{const m={};s.docs.forEach(d=>m[d.id]=d.data());
   for(const p in out){const[c,id]=p.split('/');if(c===n)out[p].b===null?delete m[id]:m[id]=out[p].b}
-  data[n]=m;if(!s.metadata.fromCache||s.size)got.add(n);if(!s.metadata.fromCache)late=false;
+  (keep||data)[n]=m;if(!s.metadata.fromCache||s.size)got.add(n);if(!s.metadata.fromCache)late=false;
   if(got.size===NAMES.length){clearTimeout(timer);ready()}later()},()=>{late=true;clearTimeout(timer);ready();later()});
  flush()}
 async function connect(){let t=0;
@@ -106,7 +106,7 @@ const BELL=`<svg class="bell" viewBox="0 0 300 150" aria-hidden="true"><rect x="
 const rings=a=>`<svg viewBox="-66 -66 132 132" aria-hidden="true">${a.map(([p,c],i)=>{const q=[56,36][i],L=2*Math.PI*q;return`<circle r="${q}" stroke="${c}" stroke-opacity=".18"/>${p?`<circle r="${q}" stroke="${c}" stroke-dasharray="${L*p} ${L}" transform="rotate(-90)"/>`:''}`}).join('')}</svg>`;
 /* vloeiende lijn door de punten, zonder door te schieten */
 const curve=p=>p.map(([x,y],i)=>{if(!i)return`M${x},${y}`;const[a,b]=p[i-1],m=(a+x)/2;return`C${m},${b} ${m},${y} ${x},${y}`}).join('');
-const ui={tab:'week',seg:'schema',day:null,kind:'',more:30,bar:11,per:ls.get('per')||'3m',ex:'',all:false,demo:false,cc:{}};
+const ui={tab:'week',seg:'schema',day:null,kind:'',more:30,bar:11,per:ls.get('per')||'3m',ex:'',all:false,cc:{}};
 let started=false, queued=false;
 const later=()=>{if(started&&!queued){queued=true;requestAnimationFrame(()=>{queued=false;render()})}};
 const FOC='button,a,input,select';
@@ -118,6 +118,7 @@ function render(){const m=$('#main'),a=document.activeElement,ix=m.contains(a)?$
  $$('#nav a').forEach(l=>l.dataset.tab===ui.tab?l.setAttribute('aria-current','page'):l.removeAttribute('aria-current'));
  const w=active(),n=$('#mini');n.hidden=!w;n.innerHTML=w?`<button data-a="resume">${plate(w.color,'s')}<b>${esc(w.name)}<span class="num" data-clock="${w.start}"></span></b><i>Verder</i></button>`:'';tick()}
 function notice(){const n=pend().length;
+ if(keep)return`<div class="note vb"><p><b>Voorbeeld</b> met verzonnen gegevens. Wat je invult, wordt niet bewaard.</p><button data-a="demo" aria-label="Voorbeeld sluiten">Sluiten</button></div>`;
  if(bad.size)return`<p class="note" role="alert">${many(bad.size,'wijziging kon','wijzigingen konden')} niet worden opgeslagen. Mogelijk is de opslag vol.</p>`;
  if(mode==='local'&&web)return`<p class="note">Dit venster kan niets goed bewaren. Open de app in een gewoon venster, niet in privémodus.</p>`;
  if(late&&web)return`<p class="note">Opslaan lukt even niet. Wat je invult blijft klaarstaan en de app probeert het vanzelf opnieuw.</p>`;
@@ -177,7 +178,7 @@ function vRun(){const t=today(),R=runs(),M=mon(t),wk=[...Array(12)].map((_,i)=>{
  ${fast?`<div class="head2"><h2>Snelste tijden</h2></div><div class="st">${fast}</div><p class="mut sm" style="margin:-4px 2px 0">Omgerekend uit het gemiddelde tempo van lopen van minstens die afstand.</p>`:''}`:''}
  <div class="feed"><div class="head2"><h2>Hardloopblog</h2></div>${kinds.length>1?`<div class="chips">${['',...kinds].map(k=>`<button class="chip" data-a="kind" data-k="${k}" aria-pressed="${ui.kind===k}">${k||'Alles'}</button>`).join('')}</div>`:''}
  ${feed||`<p class="card empty">Nog geen lopen. Vul na het lopen je afstand en tijd in, dan rekent de app je tempo uit. Schrijf erbij hoe het ging${assets?' en zet er een foto bij':''}: zo groeit hier vanzelf je blog.</p>`}${more(F)}</div></div>`}
-const photo=id=>!/^[\w-]{8,64}$/.test(id||'')?'':web?web.photo(id):`/_blob/${id}`;
+const photo=id=>PIC[id]||(!/^[\w-]{8,64}$/.test(id||'')?'':web?web.photo(id):`/_blob/${id}`);
 const post=r=>`<article class="post">${photo(r.photo)?`<img src="${photo(r.photo)}" alt="Foto bij ${esc(r.title||r.kind)}" loading="lazy">`:''}<div class="ph"><div><p class="mut sm">${esc(nice(r.date))} · ${esc(r.kind)}${r.place?' · '+esc(r.place):''}</p><h3>${esc(r.title||r.kind)}</h3></div><button class="ib" data-a="openRun" data-id="${esc(r.id)}" aria-label="Loop bewerken">${ic('pen')}</button></div>
  <div class="fig num"><span><b>${nf(r.km)}</b>km</span>${r.sec?`<span><b>${hms(r.sec)}</b>tijd</span><span><b>${hms(r.sec/r.km)}</b>min per km</span>`:''}${r.hr?`<span><b>${r.hr}</b>hartslag</span>`:''}${r.feel?`<span><b>${FEEL[r.feel-1]}</b>gevoel</span>`:''}</div>${r.story?`<p class="sto">${esc(r.story)}</p>`:''}</article>`;
 
@@ -205,12 +206,10 @@ const donut=a=>{const n=sum(a,x=>x[1]),L=2*Math.PI*46,G=GROUPS.map((g,i)=>[g,a.f
  return`<div class="dn"><svg viewBox="-60 -60 120 120" aria-hidden="true">${G.map(([,v,c])=>{const p=L*v/n,s=`<circle r="46" stroke="${c}" stroke-dasharray="${Math.max(1.5,p-(G.length>1?3:0))} ${L}" stroke-dashoffset="${-o}" transform="rotate(-90)"/>`;o+=p;return s}).join('')}<text y="5">${nf(n)}</text><text class="u" y="23">${n===1?'set':'sets'}</text></svg><ul>${G.map(([g,v,c])=>`<li><i style="background:${c}"></i>${g}<b class="num">${nf(v)}</b></li>`).join('')}</ul></div>`};
 const count=(a,f)=>{const m={};a.forEach(x=>{const[k,n,o]=f(x);m[k]=m[k]||[k,0,o];m[k][1]+=n});return Object.values(m).sort((x,y)=>y[1]-x[1])};
 
-function vDash(){lines=[];const has=done().length||runs().length;if(has)ui.demo=false;
- if(has)return dash();if(ui.demo)return`<p class="note">Dit zijn verzonnen voorbeeldcijfers, niet jouw gegevens. <button class="txt" style="min-height:32px" data-a="demo">Voorbeeld sluiten</button></p>`+withData(demo(),dash);
+function vDash(){lines=[];if(done().length||runs().length)return dash();
  return`<header class="hd"><div><div class="rh"><h1>Dashboard</h1></div><p class="big num">0<small>keer<br>gesport</small></p><p class="dlt">Je eerste training of loop zet de teller op 1.</p></div></header>
  <div class="wrap"><section class="card g"><h2>Hier zie je straks je voortgang</h2><p>Zodra je gaat invoeren, vult het dashboard zich vanzelf met hoe vaak je sport, hoeveel sterker je per oefening wordt, welke spiergroepen je traint, je hardlooptempo en je records.</p>
- <div class="row"><button class="b k" data-a="choose" data-d="${today()}">Training invoeren</button><button class="b p" data-a="newRun" data-d="${today()}">Loop invoeren</button></div><button class="b ln" data-a="demo">Bekijk met voorbeeldcijfers</button></section></div>`}
-function withData(d,f){const k={...data};Object.assign(data,d);try{return f()}finally{Object.assign(data,k)}}
+ <div class="row"><button class="b k" data-a="choose" data-d="${today()}">Training invoeren</button><button class="b p" data-a="newRun" data-d="${today()}">Loop invoeren</button></div><button class="b ln" data-a="demo">Bekijk een voorbeeld</button></section></div>`}
 
 function dash(){const t=today(),AW=done(),AR=runs(),first=[...AW,...AR].reduce((m,x)=>x.date<m?x.date:m,t),[pn,len]=PER[ui.per]||PER['3m'],B=slots(ui.per,first),from=B[0].a;
  const W=between(AW,from,t),R=between(AR,from,t),pa=len&&plus(from,-len),pb=len&&plus(t,-len),PW=len?between(AW,pa,pb):[],PR=len?between(AR,pa,pb):[],cmp=PW.length+PR.length>0;
@@ -235,7 +234,7 @@ function dash(){const t=today(),AW=done(),AR=runs(),first=[...AW,...AR].reduce((
  <p class="big">${n}<small>keer<br>gesport</small></p><p class="dlt">${!len?`Sinds ${long(first)}`:cmp?(dn?`${Math.abs(dn)} keer ${dn>0?'meer':'minder'} dan`:'Even vaak als')+` in de ${pn} ervoor`:`In de afgelopen ${pn}`}</p></div></header>
  <div class="wrap"><section class="card pn"><div class="head2"><h2>Per ${span<8?'week':span<32?'maand':'jaar'}</h2><p class="lg"><span><i style="background:var(--kr)"></i>kracht</span><span><i style="background:var(--hl)"></i>lopen</span></p></div>${columns('cn',B.map(b=>({...b,v:[b.w.length,b.r.length]})),[['Krachttraining','var(--kr)'],['Hardlopen','var(--hl)']],b=>`${b.name}: ${b.w.length} keer kracht, ${b.r.length} keer hardlopen`,'Keren gesport')}</section>
  <div class="st k4">${tile('db','var(--kr)',W.length,W.length===1?'Krachttraining':'Krachttrainingen',diff(W.length,PW.length))}${tile('run','var(--hl)',nf(km,1)+' km','Hardlopen',diff(km,sum(PR,r=>r.km),'',1))}${tile('kg','var(--g3)',nf(vol,0)+' kg','Totaal getild',diff(vol,sum(PW,volume)))}${tile('fire','var(--g4)',run===1?'1 week':run+' weken','Op rij gesport','')}</div>
- <div class="pns">${pn_('Groei per oefening',S?G[0].g>0?`${esc(G[0].e.name)} groeide het meest: van ${nf(G[0].a)} naar ${nf(G[0].b)} ${G[0].u}.`:'Je beste set per training, van de eerste naar de laatste keer in deze periode.':'',S?`<div><h3>${esc(S.e.name)}</h3><p class="sm" id="dgr" style="min-height:42px"></p><svg class="lc g" id="dg" role="img" aria-label="Verloop van ${esc(S.e.name)}"></svg>${ui.demo?'':`<button class="txt" data-a="exo" data-id="${esc(S.e.id)}">Alle sets bekijken</button>`}</div>
+ <div class="pns">${pn_('Groei per oefening',S?G[0].g>0?`${esc(G[0].e.name)} groeide het meest: van ${nf(G[0].a)} naar ${nf(G[0].b)} ${G[0].u}.`:'Je beste set per training, van de eerste naar de laatste keer in deze periode.':'',S?`<div><h3>${esc(S.e.name)}</h3><p class="sm" id="dgr" style="min-height:42px"></p><svg class="lc g" id="dg" role="img" aria-label="Verloop van ${esc(S.e.name)}"></svg><button class="txt" data-a="exo" data-id="${esc(S.e.id)}">Alle sets bekijken</button></div>
   <div>${(ui.all?G:G.slice(0,6)).map(x=>`<button class="gr" data-a="gx" data-id="${esc(x.e.id)}" aria-pressed="${x===S}"><span><b>${esc(x.e.name)}</b><small>${nf(x.a)} naar ${nf(x.b)} ${x.u}</small></span>${spark(x.p.map(q=>q.v))}<strong class="${x.g>0?'up':''}">${pct(x.g)}</strong></button>`).join('')}${G.length>6?`<button class="txt" data-a="gall">${ui.all?'Minder tonen':`Alle ${G.length} oefeningen`}</button>`:''}</div>`:'<p class="mut">Doe een oefening minstens twee keer in deze periode, dan zie je hier hoeveel sterker je wordt.</p>','w')}
  ${pn_('Getild gewicht','',vol?columns('ck',K,[['','var(--kr)']],b=>`${b.name}: ${nf(b.kg,0)} kg`,'Totaal getild gewicht'):'<p class="mut">Nog geen sets met gewicht in deze periode.</p>')}
  ${pn_('Spiergroepen',grp.length?'Aantal sets in deze periode':'',grp.length?donut(grp):'<p class="mut">Nog geen krachttraining in deze periode.</p>')}
@@ -244,13 +243,41 @@ function dash(){const t=today(),AW=done(),AR=runs(),first=[...AW,...AR].reduce((
  ${pn_('Soorten trainingen',kind.length?'Hoe vaak je elke training deed':'',kind.length?hbars(kind.slice(0,8)):'<p class="mut">Nog geen krachttraining in deze periode.</p>')}
  ${pn_('Records','',rec.length?`<ul class="li rc">${rec.slice(0,8).map(r=>`<li><span class="pl star">${ic('star')}</span><span><b>${esc(r[1])}</b><small>${esc(nice(r[0]))}</small></span><span class="v"><b>${r[2]}</b><small>${r[3]}</small></span></li>`).join('')}</ul>`:'<p class="mut">Verbeter je beste set of je langste loop, dan staat het hier.</p>')}</div>
  <details class="card"><summary>Alle cijfers in een tabel</summary><div class="tb"><table><thead><tr><th>Periode</th><th>Kracht</th><th>Lopen</th><th>Getild</th><th>Km</th></tr></thead><tbody>${[...B].reverse().map(b=>`<tr><td>${b.name}</td><td>${b.w.length}</td><td>${b.r.length}</td><td>${nf(b.kg,0)}</td><td>${nf(b.km,1)}</td></tr>`).join('')}</tbody></table></div></details></div>`}
-/* verzonnen cijfers voor het voorbeeld; worden nooit opgeslagen */
-function demo(){const t=today(),exercises={},workouts={},runs={},X=[['Bankdrukken','Borst',60,.8,8],['Overhead press','Schouders',35,.35,8],['Barbell row','Rug',50,.7,10],['Pull-ups','Rug',0,0,5],['Squat','Benen',70,1.3,6],['Romanian deadlift','Benen',65,1,8],['Biceps curl','Armen',12,.15,12]];
- X.forEach(([name,group],i)=>exercises['x'+i]={name,group,unit:'reps'});const T=[['Chest day','red',0,[0,1]],['Rug day','blue',2,[2,3,6]],['Leg day','yellow',4,[4,5]]];
- for(let i=0;i<34;i++){const m=plus(mon(t),(i-33)*7);T.forEach(([name,color,o,ex],k)=>{const date=plus(m,o);if(date>t||(i*3+k*5)%13===4||i<12&&k===i%3)return;
-   workouts[`d${i}-${k}`]={type:null,name,color,date,min:60,status:'done',end:i,note:'',ex:ex.map(j=>{const[n,,b,g,r]=X[j],w=b?Math.round((b+g*i+Math.sin(i*1.7+j)*2)/2.5)*2.5:null;return{e:'x'+j,name:n,unit:'reps',sets:[0,1,2].map(q=>({w,r:(w?r:r+Math.floor(i/6))-(q>1?1:0),ok:true}))}})}});
-  [[1,0],[6,4]].forEach(([o,x],k)=>{const date=plus(m,o);if(date>t||(i+k*2)%7===3)return;const km=Math.round((4+x+i*.09+Math.sin(i+k))*10)/10;runs[`r${i}-${k}`]={date,kind:k?'Lange duurloop':'Rustige duurloop',km,sec:Math.round(km*(385-i*1.9+Math.sin(i*2.3+k)*9)),feel:4,title:'',story:'',place:'',hr:null,photo:null,made:i}})}
- return{exercises,workouts,runs,types:{}}}
+/* ---------- voorbeeld ----------
+   De hele app draait dan op verzonnen gegevens in het geheugen. De echte gegevens staan zolang in keep;
+   put() en ls slaan in het voorbeeld niets op. Na opnieuw openen staat het voorbeeld altijd uit. */
+let keep=null, gone=0;
+const PIC={}; // tekeningen en foto's die alleen in het voorbeeld bestaan
+function example(on){if(!!keep===on||E)return;shut('sh');undo=null;$('#toast').hidden=true;
+ if(on){keep={...data};Object.assign(data,demo())}else{Object.assign(data,keep);keep=null}
+ Object.assign(ui,{seg:'schema',day:null,kind:'',more:30,bar:11,ex:'',all:false,cc:{}});render();$('#main').scrollTop=0;if(!on)toast('Je ziet weer je eigen gegevens.')}
+const scene=(a,b,x)=>'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><linearGradient id="a" x2="0" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient><path fill="url(#a)" d="M0 0h1200v800H0z"/>${x}</svg>`);
+function scenes(){const n=k=>[...Array(k).keys()],tree=(x,y,h,c)=>`<path fill="#5b4636" d="M${x-7} ${y-h*.3}h14V${y}h-14z"/><path fill="${c}" d="M${x} ${y-h}l${h*.3} ${h*.8}h${-h*.6}z"/>`;
+ PIC['voorbeeld-water']=scene('#ff8f70','#ffe9b0',`<circle cx="800" cy="440" r="95" fill="#fff6d2"/><path fill="#8a5a83" d="M0 470q200-120 420-40t400-10 380 20v90H0z"/><path fill="#4f78c4" d="M0 510h1200v290H0z"/>${n(6).map(i=>`<rect x="${700-i*14+(i%2)*30}" y="${530+i*26}" width="${200-i*12}" height="8" rx="4" fill="#ffe9b0" opacity="${.9-i*.12}"/>`).join('')}<path fill="#23405e" d="M0 660q300-60 620 30t580 20v90H0z"/>${n(14).map(i=>`<path stroke="#172d45" stroke-width="7" stroke-linecap="round" d="M${40+i*31} ${690+i%3*8}l${i%2?10:-8} ${-90-i%4*16}"/>`).join('')}`);
+ PIC['voorbeeld-bos']=scene('#a9dcff','#eef9e2',`<circle cx="260" cy="170" r="70" fill="#fff3b8"/><path fill="#8fca8b" d="M0 430q300-90 600-20t600-30v420H0z"/>${n(15).map(i=>tree(30+i*82,470+i%3*12,170+i%4*30,i%2?'#3f9a63':'#2f7f55')).join('')}<path fill="#5fb06a" d="M0 500q600-60 1200 0v300H0z"/><path fill="#ecd3a2" d="M590 486q-60 90 40 150t-170 164h330q90-110-30-180t-120-134z"/>${[[110,760,360],[250,700,280],[1000,720,320],[1130,780,400]].map(a=>tree(...a,'#1f6646')).join('')}`);
+ PIC['voorbeeld-regen']=scene('#6678a8','#c9d3ea',`${n(13).map(i=>{const h=150+i*97%230;return`<path fill="${i%2?'#46557f':'#55659a'}" d="M${i*96-10} ${560-h}h${84+i%3*14}v${h}h-120z"/>${n(3).map(j=>`<rect x="${i*96+12+j%2*32}" y="${590-h+j*44}" width="16" height="20" rx="3" fill="#ffd873" opacity="${(i+j)%3?.85:.2}"/>`).join('')}`}).join('')}<path fill="#38456b" d="M0 560h1200v240H0z"/><path fill="#4b5a88" d="M430 560h340l260 240H170z"/>${n(5).map(i=>`<rect x="${594-i*2}" y="${580+i*42}" width="${12+i*4}" height="${18+i*4}" rx="4" fill="#fff" opacity=".7"/>`).join('')}${n(70).map(i=>`<path stroke="#fff" stroke-opacity=".4" stroke-width="4" stroke-linecap="round" d="M${i*173%1200} ${i*271%760}l-10 34"/>`).join('')}`)}
+function demo(){scenes();const t=today(),M=mon(t),N=33,exercises={},types={},workouts={},runs={};
+ const grow=(a,b,i)=>a+(b-a)*(1-Math.exp(-i/40))/(1-Math.exp(-N/40)); // eerst snel, daarna langzamer sterker
+ const X={bank:['Bankdrukken','Borst',50,80,8],incl:['Incline dumbbell press','Borst',16,28,10,2],fly:['Cable fly','Borst',12.5,22.5,12],push:['Triceps pushdown','Armen',17.5,32.5,12],
+  dead:['Deadlift','Rug',70,115,5],lat:['Lat pulldown','Rug',45,65,10],row:['Barbell row','Rug',40,62.5,8],curl:['Biceps curl','Armen',8,14,12,2],
+  squat:['Squat','Benen',60,100,6],press:['Leg press','Benen',100,170,10,5],rdl:['Romanian deadlift','Benen',50,80,8],calf:['Calf raises','Benen',40,70,15,5],
+  ohp:['Overhead press','Schouders',27.5,42.5,8],side:['Lateral raises','Schouders',6,11,12,1],plank:['Plank','Core',0,0,60]};
+ const sets=(k,i,up=0)=>{const[,,a,b,r,s=2.5]=X[k];return[0,1,2].map(q=>a?{w:Math.round(grow(a,b,i)/s+up-((i*5+a)%11===3?1:0))*s,r:r+(up?0:[0,1,2,0][i%4])-(q>1&&!up?1:0)}:{w:null,r:r+Math.floor(i/16)*5})};
+ const T={chest:['Chest day','red',0,['bank','incl','fly','push']],rug:['Rug day','blue',1,['dead','lat','row','curl']],leg:['Leg day','yellow',3,['squat','press','rdl','calf']],full:['Full body','green',5,['bank','squat','ohp','side','plank']]};
+ for(const k in X)exercises[k]={name:X[k][0],group:X[k][1],unit:k==='plank'?'sec':'reps'};
+ Object.entries(T).forEach(([k,[name,color,,ex]],i)=>types[k]={name,color,order:i+1,ex:ex.map((e,j)=>({e,sets:sets(e,N,j?0:1)}))});
+ const NOTE=['Laatste set was zwaar, volgende week hetzelfde gewicht.','Ging lekker. Volgende keer iets zwaarder.','Weinig geslapen, toch gegaan.'];
+ const SAY={0:[['Zonsopkomst langs het water','Vroeg de deur uit en bijna niemand tegengekomen. De eerste kilometer ging stroef, daarna liep het vanzelf.','voorbeeld-water'],['Rustig aan','Bewust langzaam gelopen. Hoofd leeg, benen los.'],['Rondje park','Lekker weer en goede muziek.']],
+  2:[['Vijf snelle blokken','De laatste was zwaar, maar het tempo bleef staan.'],['Harder dan gepland','Ik voelde me goed en heb het tempo tot het eind vastgehouden.']],
+  6:[['Lang rondje op zondag','Halverwege even gewandeld en daarna sterk uitgelopen.'],['Door het bos','Zachte ondergrond en een paar flinke heuvels. Rustig begonnen, dat scheelde aan het eind.','voorbeeld-bos'],['Regen, maar toch gegaan','Na tien minuten was ik doorweekt en maakte het niet meer uit.','voorbeeld-regen']]};
+ for(let i=0;i<=N;i++){if(i===17)continue;const m=plus(M,(i-N)*7); // week 17: vakantie
+  for(const[k,[name,color,o,ex]]of Object.entries(T)){const date=plus(m,o);if(date>t||date===t&&o||(i*3+o*5)%13===4||k==='full'&&i<14)continue;
+   workouts['v'+i+k]={type:k,name,color,date,start:null,end:i*10+o,min:48+(i*7+o*3)%19,status:'done',note:i%5===2?NOTE[(i+o)%3]:'',ex:ex.map(e=>({e,name:X[e][0],unit:exercises[e].unit,sets:sets(e,i).map(s=>({...s,ok:true}))}))}}
+  for(const[o,kind,a,b,p,q]of[[0,'Rustige duurloop',3.5,6,400,345],[2,i%2?'Interval':'Tempoloop',4,6.5,362,308],[6,'Lange duurloop',5,12,412,352]]){const date=plus(m,o);if(date>t||(i*2+o)%9===4||o===2&&i<12)continue;
+   const race=i===30&&o===6,km=race?10:Math.round((grow(a,b,i)+Math.sin(i*2.1+o)*.4)*10)/10,sec=Math.round(km*(race?316:grow(p,q,i)+Math.sin(i*1.7+o)*6)),
+    [title='',story='',photo=null]=race?['Stadsloop 10 kilometer','Startnummer op en veel mensen langs de kant. De laatste twee kilometer deden pijn, maar zo snel ging het nog nooit.']:SAY[o][N-i]||[];
+   runs['v'+i+'-'+o]={date,kind:race?'Wedstrijd':kind,km,sec,feel:race?5:title?o===2?3:4:[4,3,4,5,3,2,4][(i+o)%7],title,story,place:'',hr:race?171:(o===2?158:142)+i*5%9,photo,made:i*10+o}}}
+ return{exercises,types,workouts,runs,settings:{main:{goalT:4,goalKm:20,plan:{1:['chest','run'],2:['rug'],3:['run'],4:['leg'],6:['full'],7:['run']}}}}}
 
 /* ---------- vensters ---------- */
 function open(id,html,cls='sheet',onX){let d=$('#'+id);if(!d){d=document.createElement('dialog');d.id=id;document.body.append(d);
@@ -262,7 +289,7 @@ const edHead=(t,ok='Opslaan')=>`<div class="dh"><button class="ib" data-a="cance
 let answer=null;
 const ask=(t,p,yes,alt)=>new Promise(r=>{answer=v=>{answer=null;shut('ask');r(v)};open('ask',`<div class="dh"><h2 tabindex="-1" autofocus>${esc(t)}</h2></div><div class="db"><p>${esc(p)}</p></div>${alt?`<div class="df col"><button class="b p" data-a="yes">${esc(yes)}</button><button class="b" data-a="alt">${esc(alt)}</button><button class="b ln" data-a="no">Terug</button></div>`:`<div class="df"><button class="b" data-a="no">Terug</button><button class="b p" data-a="yes">${esc(yes)}</button></div>`}`,'sheet',()=>answer?.(false))});
 let tt=0,undo=null;
-function toast(t,u){const e=$('#toast');undo=u;($$('dialog[open]').at(-1)||document.body).append(e);e.innerHTML=`<span>${esc(t)}</span>${u?'<button data-a="undo">Ongedaan maken</button>':'<span></span>'}`;e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,u?7000:3500)}
+function toast(t,u){const e=$('#toast');if(keep)t=t.replace(/ opgeslagen\.$/,' bewaard in het voorbeeld.');undo=u;($$('dialog[open]').at(-1)||document.body).append(e);e.innerHTML=`<span>${esc(t)}</span>${u?'<button data-a="undo">Ongedaan maken</button>':'<span></span>'}`;e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,u?7000:3500)}
 function remove(c,id,msg){const b=data[c][id];del(c,id);toast(msg,()=>put(c,id,b))}
 /* een oefening gaat ook uit alle trainingen, zodat geschiedenis en dashboard kloppen */
 async function delEx(id){const e=data.exercises[id],n=past(id).length;
@@ -357,7 +384,7 @@ function drawPh(t){const e=$('#ph'),p=photo(E?.b.photo);if(!e)return;e.hidden=!a
 let upl=null; // loop waarvan de foto nog bezig is
 async function upload(f){const id=upl=E?.id;drawPh('Foto toevoegen…');const u=URL.createObjectURL(f);
  try{const im=new Image;im.src=u;await im.decode();const k=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=im.naturalWidth*k;c.height=im.naturalHeight*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);
-  const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.82)),a=await assets.upload(blob,{type:'image/jpeg'});if(E?.id===id){E.b.photo=a.id;touch()}}
+  const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.82)),a=keep?{id:'voorbeeld-'+uid()}:await assets.upload(blob,{type:'image/jpeg'});if(keep)PIC[a.id]=URL.createObjectURL(blob);if(E?.id===id){E.b.photo=a.id;touch()}}
  catch(x){toast(x?.code==='quota_or_state'?'De foto-opslag is vol.':'Foto toevoegen is niet gelukt. Probeer het nog eens.')}
  upl=null;URL.revokeObjectURL(u);drawPh()}
 
@@ -422,8 +449,9 @@ function newWo(){const name=$('#n-name').value.trim();if(!name){toast('Geef de t
 function plan(){const p=cfg().plan;open('sh',head('Weekplanning')+`<div class="db"><p class="mut">Deze planning geldt elke week. Tik op iets om het weg te halen.${types().length?'':' Je trainingen kun je hier kiezen zodra je er een hebt bewaard.'}</p><div class="card">${DAYS.map((n,i)=>`<div class="pd"><b>${cap(n.slice(0,2))}</b><div>${(p[i+1]||[]).filter(k=>k==='run'||data.types[k]).map(k=>`<button class="pc" data-a="unplan" data-i="${i+1}" data-k="${esc(k)}" aria-label="${esc(k==='run'?'Hardlopen':data.types[k].name)} weghalen op ${n}">${k==='run'?`<span class="pl s r">${ic('run')}</span>Hardlopen`:plate(data.types[k].color,'s')+esc(data.types[k].name)}${ic('x')}</button>`).join('')}<select data-plan="${i+1}" id="pl-${i+1}" aria-label="Toevoegen op ${n}"><option value="">Toevoegen</option><option value="run">Hardlopen</option>${types().map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select></div></div>`).join('')}</div></div>`)}
 function setPlan(i,k,on){const p=copy(cfg().plan),a=(p[i]||[]).filter(x=>x!==k);p[i]=on?[...a,k]:a;setCfg({plan:p});const y=$('#sh .db').scrollTop;plan();$('#sh .db').scrollTop=y;$('#pl-'+i).focus({preventScroll:true})}
 function settings(){const c=cfg();open('sh',head('Instellingen')+`<div class="db"><div class="card g2">${field('Weekdoel trainingen','c-t',`<input id="c-t" data-c="goalT" inputmode="numeric" value="${inp(c.goalT)}" placeholder="Geen">`)}${field('Weekdoel hardlopen','c-k',`<div class="unit"><input id="c-k" data-c="goalKm" inputmode="decimal" value="${inp(c.goalKm)}" placeholder="Geen"><i>km</i></div>`)}</div>
- ${web?webSet():`<div class="card fl"><h3>Op je telefoon zetten</h3><p><b>iPhone:</b> open deze pagina in Safari, log in en tik op Deel en kies Zet op beginscherm.</p><p><b>Android:</b> open deze pagina in Chrome, log in en tik op de drie puntjes en kies Toevoegen aan startscherm.</p></div>`}
- ${dl?`<div class="card fl"><h3>Je gegevens meenemen</h3><p class="mut">Als bestand voor Excel of Numbers.</p><div class="row"><button class="b ln" data-a="csv" data-k="gym">Krachttraining</button><button class="b ln" data-a="csv" data-k="run">Hardlopen</button></div></div>`:''}</div>`)}
+ <div class="card fl"><h3>Voorbeeld</h3><p>${keep?'Je kijkt nu naar verzonnen gegevens. Wat je invult of weghaalt, is weg zodra je het voorbeeld sluit.':'Bekijk de app met verzonnen trainingen en lopen, alsof je hem al maanden gebruikt. Je eigen gegevens blijven apart en veranderen niet.'}</p><button class="b" data-a="demo">${keep?'Voorbeeld sluiten':'Voorbeeld openen'}</button></div>
+ ${keep?'':web?webSet():`<div class="card fl"><h3>Op je telefoon zetten</h3><p><b>iPhone:</b> open deze pagina in Safari, log in en tik op Deel en kies Zet op beginscherm.</p><p><b>Android:</b> open deze pagina in Chrome, log in en tik op de drie puntjes en kies Toevoegen aan startscherm.</p></div>`}
+ ${dl&&!keep?`<div class="card fl"><h3>Je gegevens meenemen</h3><p class="mut">Als bestand voor Excel of Numbers.</p><div class="row"><button class="b ln" data-a="csv" data-k="gym">Krachttraining</button><button class="b ln" data-a="csv" data-k="run">Hardlopen</button></div></div>`:''}</div>`)}
 const webSet=()=>`<div class="card fl"><h3>Reservekopie</h3><p>Alles wat je invult staat alleen op dit toestel. Bewaar af en toe een reservekopie, bijvoorbeeld in iCloud Drive. Daarmee zet je alles ook over naar een nieuwe telefoon.</p><p class="mut">${ls.get('kopie')?`Laatste reservekopie: ${esc(nice(ls.get('kopie')).toLowerCase())}.`:'Je hebt nog geen reservekopie gemaakt.'}</p><div class="row"><button class="b ln" data-a="backup">Reservekopie maken</button><button class="b ln" data-a="restore">Terugzetten</button></div></div>
  ${web.home?'':`<div class="card fl"><h3>Op je telefoon zetten</h3><p><b>iPhone:</b> open deze pagina in Safari, tik op Deel en kies Zet op beginscherm.</p><p><b>Android:</b> open deze pagina in Chrome, tik op de drie puntjes en kies Toevoegen aan startscherm.</p></div>`}`;
 async function backup(){await flush();try{const d=await web.backup();if(d){ls.set('kopie',d);settings();toast('Reservekopie gemaakt.')}}catch{toast('De reservekopie is niet gelukt. Probeer het nog eens.')}}
@@ -449,7 +477,7 @@ const A={
  bar:(e,d)=>{ui.bar=+d.i;$$('.bars button').forEach((b,i)=>b.setAttribute('aria-pressed',i===ui.bar));$('#barl').textContent=e.getAttribute('aria-label')},
  day:(e,d)=>{ui.day=d.d===today()?null:d.d;render()}, when:(e,d)=>{C.past=!!d.k;$$('.sw button').forEach(b=>b.setAttribute('aria-pressed',b===e))}, colorC:(e,d)=>{C.color=d.k;$$('button',e.parentNode).forEach(b=>b.setAttribute('aria-pressed',b===e))}, startC:(e,d)=>begin(d.id,C.d,C.past), newWo,
  backup, restore,
- per:(e,d)=>{ui.per=d.k;ui.cc={};ls.set('per',d.k);render()}, cc:(e,d)=>{ui.cc[d.c]=+d.i;$$('button',e.parentNode).forEach(b=>b.setAttribute('aria-pressed',b===e));$('#'+d.c+'r').textContent=e.getAttribute('aria-label')}, gx:(e,d)=>{ui.ex=d.id;render()}, gall:()=>{ui.all=!ui.all;render()}, demo:()=>{ui.demo=!ui.demo;ui.cc={};render();$('#main').scrollTop=0},
+ per:(e,d)=>{ui.per=d.k;ui.cc={};ls.set('per',d.k);render()}, cc:(e,d)=>{ui.cc[d.c]=+d.i;$$('button',e.parentNode).forEach(b=>b.setAttribute('aria-pressed',b===e));$('#'+d.c+'r').textContent=e.getAttribute('aria-label')}, gx:(e,d)=>{ui.ex=d.id;render()}, gall:()=>{ui.all=!ui.all;render()}, demo:()=>example(!keep),
  choose:(e,d)=>choose(d.d), start:(e,d)=>begin(d.id,d.d), resume, plan, settings, unplan:(e,d)=>setPlan(d.i,d.k,false), csv:(e,d)=>csv(d.k),
  newRun:(e,d)=>newRun(d.d), openRun:(e,d)=>openRun(d.id),
  newType:()=>edit({kind:'type',mode:'plan',id:uid(),isNew:true,b:{name:'',color:freeCol(),ex:[]}}),
@@ -488,7 +516,7 @@ const route=()=>{const h=location.hash.slice(1);if(['week','kracht','hardlopen',
 addEventListener('hashchange',route);
 $('#nav').addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;ui.tab=a.dataset.tab;ui.more=30;if(started){render();$('#main').scrollTop=0}});
 addEventListener('online',flush);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)flush();else later()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){gone=Date.now();return flush()}if(keep&&Date.now()-gone>18e5&&!$('dialog[open]'))example(false);later()});
 
 /* ---------- start ---------- */
 let boot={};
@@ -496,6 +524,6 @@ function ready(){if(started)return;started=true;render();
  const d=boot.draft||ls.get('draft');if(d?.b&&d.kind)edit(d,true);else if(boot.live||ls.get('live')){ls.set('live',null);resume()}}
 const go=d=>{boot=d||{};if(boot.ui)Object.assign(ui,boot.ui);route();connect()};
 const hot=window.claude?.hot;
-hot?.snapshot?.(()=>({ui,draft:E&&!live()?E:null,live:live()}));
+hot?.snapshot?.(()=>({ui,draft:E&&!live()&&!keep?E:null,live:live()&&!keep}));
 hot?.ready?hot.ready(go):go(hot?.data);
 }
