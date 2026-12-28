@@ -1,6 +1,6 @@
 // Bewaart de app en de lettertypes op het toestel, zodat hij ook zonder internet opent.
-const CACHE = 'sportschema-c11a7a003c', LETTERS = 'sportschema-letters', CSS = 'https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Gabarito:wght@700;800&display=swap';
-const FILES = ['./', 'app.css', 'app.js', 'store.js', 'manifest.webmanifest', 'gym-180.png', 'gym-192.png', 'gym-512.png'];
+const CACHE = 'sportschema-06afbf53c6', LETTERS = 'sportschema-letters', CSS = 'https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Gabarito:wght@700;800&display=swap';
+const FILES = ['./', 'app.css', 'app.js', 'store.js', 'manifest.webmanifest', 'gym-blauw-180.png', 'gym-blauw-192.png', 'gym-blauw-512.png'];
 const letters = async () => {
   const c = await caches.open(LETTERS); if (await c.match(CSS)) return;
   const r = await fetch(CSS), t = await r.clone().text();

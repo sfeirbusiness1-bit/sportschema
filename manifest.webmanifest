@@ -11,13 +11,13 @@
  "theme_color": "#2c3bea",
  "icons": [
   {
-   "src": "gym-192.png",
+   "src": "gym-blauw-192.png",
    "sizes": "192x192",
    "type": "image/png",
    "purpose": "any maskable"
   },
   {
-   "src": "gym-512.png",
+   "src": "gym-blauw-512.png",
    "sizes": "512x512",
    "type": "image/png",
    "purpose": "any maskable"
