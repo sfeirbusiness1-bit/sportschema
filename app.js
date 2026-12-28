@@ -74,7 +74,7 @@ async function connect(){let t=0;
  claude.use('assets').then(a=>assets=a,()=>{});claude.use('downloads').then(a=>dl=a,()=>{})}
 
 /* ---------- afgeleide gegevens ---------- */
-const cfg=()=>({goalT:null,goalKm:null,rest:90,sound:true,plan:{},...data.settings.main});
+const cfg=()=>({goalT:null,goalKm:null,plan:{},...data.settings.main});
 const setCfg=o=>put('settings','main',{...cfg(),...o});
 const list=n=>Object.entries(data[n]).map(([id,b])=>({id,...b}));
 const types=()=>list('types').sort((a,b)=>(a.order??99)-(b.order??99)||a.name.localeCompare(b.name));
@@ -273,8 +273,8 @@ function drawWo(){const b=E.b,m=E.mode;
   :m==='done'?field('Naam','f-name',`<input id="f-name" data-b="name" value="${esc(b.name)}">`)+`<div class="g2">${field('Datum','f-date',`<input type="date" id="f-date" data-b="date" value="${b.date}" max="${today()}">`)}${field('Duur','f-min',`<div class="unit"><input id="f-min" inputmode="numeric" data-b="min" data-n value="${inp(b.min)}"><i>min</i></div>`)}</div>`+(E.isNew?'':swatch(b.color,'color')):'';
  const note=m==='plan'?'':field('Notitie','f-note',`<textarea id="f-note" data-b="note" placeholder="Hoe ging het?">${esc(b.note)}</textarea>`)+(m==='done'&&'mk'in b?`<label class="ck"><input type="checkbox" id="f-mk" data-b="mk" ${b.mk?'checked':''}><span>Bewaren als vaste training, zodat je hem volgende keer zo kunt kiezen</span></label>`:'');
  const end=m==='live'?`<button class="txt" data-a="dropWo">Training weggooien</button>`:E.isNew?'':m==='plan'?`<div class="row"><button class="b ln" data-a="dupType">Kopie maken</button><button class="b ln dng" data-a="delType">Verwijderen</button></div>`:`<button class="b ln dng" data-a="delWo">Verwijderen</button>`;
- open('ed',top+`<div class="db">${f}<div id="blk" class="${m==='live'?'lv':''}"></div><button class="b" data-a="pick">${ic('plus')}Oefening toevoegen</button>${note}${end}</div>${m==='live'?'<div id="rest" hidden></div>':''}`,'full',cancelE);
- blocks();tick();drawRest()}
+ open('ed',top+`<div class="db">${f}<div id="blk" class="${m==='live'?'lv':''}"></div><button class="b" data-a="pick">${ic('plus')}Oefening toevoegen</button>${note}${end}</div>`,'full',cancelE);
+ blocks();tick()}
 function blocks(){const b=E.b,L=live();$('#blk').innerHTML=b.ex.length?b.ex.map((x,i)=>{const u=exUnit(x),h=L?past(x.e,E.id).at(-1)?.sets||[]:[];
  return`<section class="ex"><div class="exh"><button data-a="exo" data-id="${esc(x.e)}"><h3>${esc(exName(x))}</h3></button>${i?`<button class="ib" data-a="mv" data-i="${i}" data-n="-1" aria-label="Omhoog">${ic('up')}</button>`:''}${i<b.ex.length-1?`<button class="ib" data-a="mv" data-i="${i}" data-n="1" aria-label="Omlaag">${ic('down')}</button>`:''}<button class="ib" data-a="rmEx" data-i="${i}" aria-label="${esc(exName(x))} weghalen">${ic('bin')}</button></div>
  <div class="set h"><span>Set</span>${L?'<span>Vorige</span>':''}<span>kg</span><span>${u==='sec'?'sec':'reps'}</span>${L?'<span></span>':''}</div>
@@ -308,7 +308,7 @@ function fin(all){const b=copy(E.b),keep=$('#keep')?.checked;
  b.ex=b.ex.map(x=>({...x,name:exName(x),unit:exUnit(x),sets:x.sets.filter(s=>s.r&&(s.ok||all)).map(s=>({w:s.w,r:s.r,ok:true}))})).filter(x=>x.sets.length);
  if(!b.ex.length)return toast('Vul bij de afgevinkte sets eerst de reps in.');
  b.status='done';b.end=Date.now();b.min=Math.max(1,Math.round((b.end-b.start)/6e4));if(keep)keepType(b,b.mk);delete b.mk;put('workouts',E.id,b);
- stopRest();shut('sh');closeE();toast('Training opgeslagen.')}
+ shut('sh');closeE();toast('Training opgeslagen.')}
 
 /* loop */
 function newRun(date){shut('sh');const d=date&&date<=today()?date:today();edit({kind:'run',mode:'run',id:uid(),isNew:true,b:{date:d,kind:KINDS[0],km:null,h:null,m:null,s:null,feel:null,title:'',story:'',place:'',hr:null,photo:null}})}
@@ -393,8 +393,6 @@ function newWo(){const name=$('#n-name').value.trim();if(!name){toast('Geef de t
 function plan(){const p=cfg().plan;open('sh',head('Weekplanning')+`<div class="db"><p class="mut">Deze planning geldt elke week. Tik op iets om het weg te halen.${types().length?'':' Je trainingen kun je hier kiezen zodra je er een hebt bewaard.'}</p><div>${DAYS.map((n,i)=>`<div class="pd"><b>${cap(n.slice(0,2))}</b><div>${(p[i+1]||[]).filter(k=>k==='run'||data.types[k]).map(k=>`<button class="pc ${k==='run'?'r':''}" data-a="unplan" data-i="${i+1}" data-k="${esc(k)}" aria-label="${esc(k==='run'?'Hardlopen':data.types[k].name)} weghalen op ${n}">${k==='run'?'Hardlopen':plate(data.types[k].color,'s')+esc(data.types[k].name)}${ic('x')}</button>`).join('')}<select data-plan="${i+1}" id="pl-${i+1}" aria-label="Toevoegen op ${n}"><option value="">Toevoegen</option><option value="run">Hardlopen</option>${types().map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select></div></div>`).join('')}</div></div>`)}
 function setPlan(i,k,on){const p=copy(cfg().plan),a=(p[i]||[]).filter(x=>x!==k);p[i]=on?[...a,k]:a;setCfg({plan:p});const y=$('#sh .db').scrollTop;plan();$('#sh .db').scrollTop=y;$('#pl-'+i).focus({preventScroll:true})}
 function settings(){const c=cfg();open('sh',head('Instellingen')+`<div class="db"><div class="g2">${field('Weekdoel trainingen','c-t',`<input id="c-t" data-c="goalT" inputmode="numeric" value="${inp(c.goalT)}" placeholder="Geen">`)}${field('Weekdoel hardlopen','c-k',`<div class="unit"><input id="c-k" data-c="goalKm" inputmode="decimal" value="${inp(c.goalKm)}" placeholder="Geen"><i>km</i></div>`)}</div>
- ${field('Rust tussen sets','c-r',`<select id="c-r" data-c="rest">${[[0,'Geen timer'],[45,'45 seconden'],[60,'1 minuut'],[90,'1,5 minuut'],[120,'2 minuten'],[150,'2,5 minuut'],[180,'3 minuten'],[240,'4 minuten'],[300,'5 minuten']].map(([v,l])=>`<option value="${v}" ${v===c.rest?'selected':''}>${l}</option>`).join('')}</select>`)}
- <label class="ck"><input type="checkbox" id="c-s" data-c="sound" ${c.sound?'checked':''}><span>Piepje als de rust voorbij is</span></label>
  ${web?webSet():`<div class="fl"><h3>Op je telefoon zetten</h3><p><b>iPhone:</b> open deze pagina in Safari, log in en tik op Deel en kies Zet op beginscherm.</p><p><b>Android:</b> open deze pagina in Chrome, log in en tik op de drie puntjes en kies Toevoegen aan startscherm.</p></div>`}
  ${dl?`<div class="fl"><h3>Je gegevens meenemen</h3><p class="mut">Als bestand voor Excel of Numbers.</p><div class="row"><button class="b ln" data-a="csv" data-k="gym">Krachttraining</button><button class="b ln" data-a="csv" data-k="run">Hardlopen</button></div></div>`:''}</div>`)}
 const webSet=()=>`<div class="fl"><h3>Reservekopie</h3><p>Alles wat je invult staat alleen op dit toestel. Bewaar af en toe een reservekopie, bijvoorbeeld in iCloud Drive. Daarmee zet je alles ook over naar een nieuwe telefoon.</p><p class="mut">${ls.get('kopie')?`Laatste reservekopie: ${esc(nice(ls.get('kopie')).toLowerCase())}.`:'Je hebt nog geen reservekopie gemaakt.'}</p><div class="row"><button class="b ln" data-a="backup">Reservekopie maken</button><button class="b ln" data-a="restore">Terugzetten</button></div></div>
@@ -410,17 +408,8 @@ function csv(k){const q=v=>v==null?'':typeof v==='number'?inp(v):`"${String(v).r
  if(rows.length<2)return toast('Er is nog niets om op te slaan.');
  dl.save({filename:k==='gym'?'krachttraining.csv':'hardlopen.csv',data:'\ufeff'+rows.map(r=>r.map(q).join(';')).join('\r\n')}).then(()=>toast('Bestand opgeslagen.'),x=>x?.code!=='declined'&&toast('Opslaan lukt hier niet. Probeer het in een browser op je computer.'))}
 
-/* ---------- rusttimer en klok ---------- */
-let rest=null,ac=null,osc=[];
-function beep(sec){osc.forEach(o=>{try{o.stop()}catch{}});osc=[];if(sec==null||!cfg().sound)return;
- try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume();[0,.25,.5].forEach(d=>{const n=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+sec+d;n.frequency.value=d===.5?1175:880;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.35,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.2);n.connect(g).connect(ac.destination);n.start(t);n.stop(t+.22);osc.push(n)})}catch{}}
-function startRest(s){if(!s)return;rest={end:Date.now()+s*1000,all:s};beep(s);drawRest()}
-function stopRest(){rest=null;beep(null);drawRest()}
-function drawRest(){const e=$('#rest');if(!e)return;e.hidden=!rest;if(!rest){e.innerHTML='';return}
- e.innerHTML=`<i></i><div><b class="num" id="rt"></b><button class="b" data-a="rest" data-n="-15" aria-label="15 seconden minder rust">−15</button><button class="b" data-a="rest" data-n="15" aria-label="15 seconden meer rust">+15</button><button class="b" data-a="skip">Overslaan</button></div>`;tick()}
-function tick(){$$('[data-clock]').forEach(e=>e.textContent=hms(Math.max(0,(Date.now()-e.dataset.clock)/1000)));
- if(rest){const l=(rest.end-Date.now())/1000;if(l<=0&&!rest.rang){rest.rang=1;try{navigator.vibrate?.([200,100,200])}catch{}}
-  if(l<-6)return stopRest();const t=$('#rt');if(t){t.innerHTML=l>0?`${hms(Math.ceil(l))}<small>rust</small>`:'Volgende set';$('#rest>i').style.transform=`scaleX(${Math.max(0,l/rest.all)})`}}}
+/* ---------- klok van de lopende training ---------- */
+function tick(){$$('[data-clock]').forEach(e=>e.textContent=hms(Math.max(0,(Date.now()-e.dataset.clock)/1000)))}
 setInterval(tick,500);
 
 /* ---------- acties ---------- */
@@ -442,7 +431,7 @@ const A={
  feel:(e,d)=>{E.b.feel=E.b.feel===+d.i?null:+d.i;$$('.feel button').forEach((b,i)=>b.setAttribute('aria-pressed',E.b.feel===i+1));touch()},
  dupType:()=>{const b={...copy(E.b),name:E.b.name+' kopie'};delete b.pos;delete b.order;closeE();edit({kind:'type',mode:'plan',id:uid(),isNew:true,b})},
  delType:()=>{const{id,b}=E;closeE();remove('types',id,`${b.name} verwijderd.`)}, delWo:()=>{const{id}=E;closeE();remove('workouts',id,'Training verwijderd.')}, delRun:()=>{const{id}=E;closeE();remove('runs',id,'Loop verwijderd.')},
- dropWo:async()=>{if(!await ask('Training weggooien?','De sets die je in deze training hebt ingevuld, worden niet bewaard.','Weggooien'))return;const{id}=E;stopRest();closeE();remove('workouts',id,'Training weggegooid.')},
+ dropWo:async()=>{if(!await ask('Training weggooien?','De sets die je in deze training hebt ingevuld, worden niet bewaard.','Weggooien'))return;const{id}=E;closeE();remove('workouts',id,'Training weggegooid.')},
  pick, pg:(e,d)=>{P.g=d.k;$$('#pick .chip').forEach(b=>b.setAttribute('aria-pressed',b===e));drawPick()},
  sel:(e,d)=>{const i=P.sel.indexOf(d.k);i<0?P.sel.push(d.k):P.sel.splice(i,1);e.setAttribute('aria-pressed',i<0);pickBtn()}, addPicked, mkEx:()=>exForm('',P.q.trim(),P.g),
  exo:(e,d)=>exo(d.id), exForm:(e,d)=>exForm(d.id), saveEx:(e,d)=>saveEx(d.id), delEx:(e,d)=>{const n=data.exercises[d.id].name;shut('exo');if(E&&!live()&&E.b.ex)E.b.ex=E.b.ex.filter(x=>x.e!==d.id||E.mode==='done');remove('exercises',d.id,`${n} verwijderd. Je geschiedenis blijft staan.`);if(E&&$('#blk')){touch();blocks()}},
@@ -450,8 +439,7 @@ const A={
  rmEx:(e,d)=>{const i=+d.i,[x]=E.b.ex.splice(i,1),o=E;touch();blocks();toast(`${exName(x)} weggehaald.`,()=>{if(E===o){E.b.ex.splice(i,0,x);touch();blocks()}})},
  addSet:(e,d)=>{const s=E.b.ex[d.i].sets,l=s.at(-1);s.push({w:l.w,r:l.r,...(E.mode!=='plan'&&{ok:E.mode==='done'})});touch();blocks();$(`[data-a=addSet][data-i="${d.i}"]`)?.focus({preventScroll:true})},
  cutSet:(e,d)=>{const s=E.b.ex[d.i].sets;if(s.length>1){s.pop();touch();blocks();$(`[data-a=cutSet][data-i="${d.i}"]`)?.focus({preventScroll:true})}},
- tick:(e,d)=>{const s=E.b.ex[d.i].sets[d.j];if(!s.ok&&!s.r){toast('Vul eerst de reps in.');return $(`#r${d.i}-${d.j}`).focus()}s.ok=!s.ok;e.setAttribute('aria-pressed',s.ok);e.parentNode.classList.toggle('ok',s.ok);touch();if(s.ok)startRest(cfg().rest);else stopRest()},
- rest:(e,d)=>{const l=(rest.end-Date.now())/1000+ +d.n;if(l<=0)return stopRest();rest={end:Date.now()+l*1000,all:Math.max(rest.all,l)};beep(l);tick()}, skip:stopRest,
+ tick:(e,d)=>{const s=E.b.ex[d.i].sets[d.j];if(!s.ok&&!s.r){toast('Vul eerst de reps in.');return $(`#r${d.i}-${d.j}`).focus()}s.ok=!s.ok;e.setAttribute('aria-pressed',s.ok);e.parentNode.classList.toggle('ok',s.ok);touch()},
  photo:()=>$('#file').click(), noPhoto:()=>{E.b.photo=null;touch();drawPh()}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)A[b.dataset.a]?.(b,b.dataset)});
 document.addEventListener('input',e=>{const t=e.target,d=t.dataset;
@@ -461,7 +449,7 @@ document.addEventListener('input',e=>{const t=e.target,d=t.dataset;
  if(d.b&&E){E.b[d.b]=t.type==='checkbox'?t.checked:'n'in d?num(t.value):t.value;if(E.kind==='run'&&$('#pace'))$('#pace').textContent=pace(E.b.km,secs(E.b));touch()}});
 document.addEventListener('change',e=>{const t=e.target,d=t.dataset;
  if(d.plan&&t.value)return setPlan(d.plan,t.value,true);
- if(d.c)setCfg({[d.c]:t.type==='checkbox'?t.checked:d.c==='rest'?+t.value:num(t.value)||null});
+ if(d.c)setCfg({[d.c]:t.type==='checkbox'?t.checked:num(t.value)||null});
  if(t.id==='file'&&t.files[0])upload(t.files[0])});
 document.addEventListener('focusin',e=>{if(e.target.dataset?.s)e.target.select()});
 for(const ev of['pointerover','focusin'])document.addEventListener(ev,e=>{if(ev==='pointerover'&&e.pointerType!=='mouse')return;const b=e.target.closest?.('[data-a=cc]');if(b&&b.getAttribute('aria-pressed')!=='true')A.cc(b,b.dataset)});

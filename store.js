@@ -115,7 +115,7 @@
       vv.addEventListener('resize', () => {
         most = Math.max(most, vv.height); const kb = most - vv.height, on = kb > 120;
         el.classList.toggle('kb', on); el.style.setProperty('--kb', on ? kb + 'px' : '0px');
-        if (on) requestAnimationFrame(() => { scrollTo(0, 0); document.activeElement?.scrollIntoView?.({block: 'nearest'}); });
+        if (on) { requestAnimationFrame(() => { scrollTo(0, 0); document.activeElement?.scrollIntoView?.({block: 'nearest'}); }); setTimeout(() => scrollTo(0, 0), 450); }
       });
     }
   }
