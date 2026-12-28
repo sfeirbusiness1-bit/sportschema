@@ -73,7 +73,7 @@
       await readAll(); const [k, v] = await tx('readonly', (s, p) => [p.getAllKeys(), p.getAll()]), photos = {};
       for (const [id, blob] of pairs(k, v)) photos[id] = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(blob); });
       const n = new Date(), day = [n.getFullYear(), n.getMonth() + 1, n.getDate()].map(x => String(x).padStart(2, '0')).join('-');
-      return await save(JSON.stringify({app: 'sportschema', version: 1, date: day, docs: D, photos}), `sportschema-${day}.json`, 'application/json') ? day : '';
+      return await save(JSON.stringify({app: 'sportschema', version: 1, date: day, docs: D, photos}), `gym-${day}.json`, 'application/json') ? day : '';
     },
     pick(fn) {
       document.getElementById('sp-file')?.remove();
@@ -123,7 +123,7 @@
   addEventListener('DOMContentLoaded', () => {
     if (home || !('standalone' in navigator) || !navigator.maxTouchPoints || sessionStorage.getItem('sport-hier')) return;
     const b = document.createElement('section'); b.id = 'install'; b.setAttribute('aria-label', 'Op je beginscherm zetten');
-    b.innerHTML = `<img src="icon-180.png" width="88" height="88" alt=""><h1>Zet je sportschema op je beginscherm</h1>
+    b.innerHTML = `<img src="gym-180.png" width="88" height="88" alt=""><h1>Zet Gym op je beginscherm</h1>
       <ol><li>Tik onderin op het menu met de streepjes, links van het adres, en kies <b>Deel</b>. Zie je al een vierkantje met een pijl omhoog, tik dan daarop.</li><li>Kies <b>Zet op beginscherm</b>. Staat het er niet bij, tik dan eerst rechtsonder op het pijltje omlaag.</li><li>Tik op <b>Voeg toe</b> en open de app voortaan met het icoon.</li></ol>
       <p>Begin pas met invullen in de app op je beginscherm. Wat je hier in Safari invult, komt daar niet in terecht.</p><button type="button">Toch hier bekijken</button>`;
     const rest = document.querySelectorAll('#main,#nav'); rest.forEach(e => e.inert = true);
