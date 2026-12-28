@@ -7,8 +7,8 @@
  "scope": "./",
  "display": "standalone",
  "orientation": "portrait",
- "background_color": "#1f1d21",
- "theme_color": "#1f1d21",
+ "background_color": "#2c3bea",
+ "theme_color": "#2c3bea",
  "icons": [
   {
    "src": "gym-192.png",
